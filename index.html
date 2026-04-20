@@ -235,21 +235,29 @@
     </footer>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    const SUPABASE_URL = 'https://vcaputrekcvaliyneeva.supabase.co';
-    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZjYXB1dHJla2N2YWxpeW5lZXZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzQyNDgsImV4cCI6MjA5MjI1MDI0OH0.p0WNFsQb9_KiuP_nXJjh9ucMq4gC93yBN3iKAVQK3rU';
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const SB_URL = 'https://vcaputrekcvaliyneeva.supabase.co';
+    const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZjYXB1dHJla2N2YWxpeW5lZXZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzQyNDgsImV4cCI6MjA5MjI1MDI0OH0.p0WNFsQb9_KiuP_nXJjh9ucMq4gC93yBN3iKAVQK3rU';
+    const SB_HEADERS = {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json'
+    };
+
+    const api = {
+      get: () => fetch(`${SB_URL}/rest/v1/shopping_items?order=id.desc`, { headers: SB_HEADERS }).then(r => r.json()),
+      insert: (item) => fetch(`${SB_URL}/rest/v1/shopping_items`, { method: 'POST', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' }, body: JSON.stringify(item) }),
+      update: (id, patch) => fetch(`${SB_URL}/rest/v1/shopping_items?id=eq.${id}`, { method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(patch) }),
+      delete: (id) => fetch(`${SB_URL}/rest/v1/shopping_items?id=eq.${id}`, { method: 'DELETE', headers: SB_HEADERS }),
+      deleteMany: (ids) => fetch(`${SB_URL}/rest/v1/shopping_items?id=in.(${ids.join(',')})`, { method: 'DELETE', headers: SB_HEADERS }),
+    };
 
     let items = [];
     let filter = 'all';
 
     async function loadItems() {
-      const { data, error } = await supabase
-        .from('shopping_items')
-        .select('*')
-        .order('id', { ascending: false });
-      if (!error) {
+      const data = await api.get();
+      if (Array.isArray(data)) {
         items = data;
         render();
       }
@@ -297,8 +305,8 @@
       const text = input.value.trim();
       if (!text) { input.focus(); return; }
       const newItem = { id: Date.now(), text, done: false };
-      const { error } = await supabase.from('shopping_items').insert(newItem);
-      if (!error) {
+      const res = await api.insert(newItem);
+      if (res.ok) {
         items.unshift(newItem);
         input.value = '';
         render();
@@ -309,19 +317,16 @@
     async function toggle(id) {
       const item = items.find(i => i.id === id);
       if (!item) return;
-      const { error } = await supabase
-        .from('shopping_items')
-        .update({ done: !item.done })
-        .eq('id', id);
-      if (!error) {
+      const res = await api.update(id, { done: !item.done });
+      if (res.ok) {
         item.done = !item.done;
         render();
       }
     }
 
     async function remove(id) {
-      const { error } = await supabase.from('shopping_items').delete().eq('id', id);
-      if (!error) {
+      const res = await api.delete(id);
+      if (res.ok) {
         items = items.filter(i => i.id !== id);
         render();
       }
@@ -330,8 +335,8 @@
     async function clearDone() {
       const doneIds = items.filter(i => i.done).map(i => i.id);
       if (doneIds.length === 0) return;
-      const { error } = await supabase.from('shopping_items').delete().in('id', doneIds);
-      if (!error) {
+      const res = await api.deleteMany(doneIds);
+      if (res.ok) {
         items = items.filter(i => !i.done);
         render();
       }
